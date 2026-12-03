@@ -21,5 +21,5 @@ CryoFile is a local-only Windows desktop utility written in C# and WPF (.NET 10)
 If you discover a security issue (such as unsafe Registry/path handling, privilege boundary bypass, or IOCTL buffer handling bugs):
 
 1. **Do not** open a public issue with exploit details.
-2. Report privately via GitHub Security Advisories on the `ZerroDevs/CryoFile` repository.
+2. Report privately via GitHub Security Advisories on the `ZeroNuxi/CryoFile` repository.
 3. Include affected version, reproduction steps, and expected vs. actual behavior.
