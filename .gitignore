@@ -1,0 +1,16 @@
+## .NET / Visual Studio
+bin/
+obj/
+publish/
+out/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+TestResults/
+*.log
+*.nupkg
+*.snupkg
+artifacts/

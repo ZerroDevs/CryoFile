@@ -1,0 +1,972 @@
+<Window x:Class="CryoFile.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:CryoFile.ViewModels"
+        Title="CryoFile"
+        Width="800"
+        MinHeight="540"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- Shared accessible focus indicator -->
+        <Style x:Key="FlatFocusVisual">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-3"
+                                   StrokeThickness="2"
+                                   Stroke="{DynamicResource FocusRingBrush}"
+                                   RadiusX="6"
+                                   RadiusY="6" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Base Flat Button Style -->
+        <Style x:Key="FlatButtonBase" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ButtonDisabledBgBrush}" />
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource ButtonDisabledBorderBrush}" />
+                                <Setter TargetName="RootBorder" Property="TextElement.Foreground" Value="{DynamicResource ButtonDisabledFgBrush}" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryFlatButton" TargetType="Button" BasedOn="{StaticResource FlatButtonBase}">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ButtonSecondaryFgBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ButtonSecondaryPressedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PresetPillButton" TargetType="Button" BasedOn="{StaticResource SecondaryFlatButton}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+
+        <Style x:Key="PrimaryFlatButton" TargetType="Button" BasedOn="{StaticResource FlatButtonBase}">
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryActionFgBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PrimaryActionHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PrimaryActionPressedBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionPressedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DangerFlatButton" TargetType="Button" BasedOn="{StaticResource FlatButtonBase}">
+            <Setter Property="Background" Value="{DynamicResource DangerActionBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerActionBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerActionFgBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DangerActionHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource DangerActionHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DangerActionPressedBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource DangerActionPressedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="WarningFlatButton" TargetType="Button" BasedOn="{StaticResource FlatButtonBase}">
+            <Setter Property="Background" Value="{DynamicResource WarningButtonBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WarningButtonBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningButtonFgBrush}" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource WarningButtonHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource WarningButtonHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource WarningButtonPressedBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource WarningButtonPressedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Flat CheckBox -->
+        <Style x:Key="FlatCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="BoxBorder"
+                                    Width="16"
+                                    Height="16"
+                                    CornerRadius="4"
+                                    BorderThickness="1"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource ButtonSecondaryBgBrush}"
+                                    BorderBrush="{DynamicResource ButtonSecondaryBorderBrush}">
+                                <Path x:Name="CheckMark"
+                                      Visibility="Collapsed"
+                                      Width="10"
+                                      Height="10"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource PrimaryActionFgBrush}"
+                                      StrokeThickness="2"
+                                      Data="M1,5 L4,8 L9,1" />
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="BoxBorder" Property="Background" Value="{DynamicResource PrimaryActionBgBrush}" />
+                                <Setter TargetName="BoxBorder" Property="BorderBrush" Value="{DynamicResource PrimaryActionBgBrush}" />
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BoxBorder" Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BoxBorder" Property="Background" Value="{DynamicResource ButtonDisabledBgBrush}" />
+                                <Setter TargetName="BoxBorder" Property="BorderBrush" Value="{DynamicResource ButtonDisabledBorderBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ButtonDisabledFgBrush}" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Flat ComboBox -->
+        <Style x:Key="FlatComboBoxItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FlatComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource FlatComboBoxItemStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Border"
+                                                Background="{DynamicResource ButtonSecondaryBgBrush}"
+                                                BorderBrush="{DynamicResource ButtonSecondaryBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <Grid Margin="10,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1"
+                                                      Width="9"
+                                                      Height="6"
+                                                      Stretch="Uniform"
+                                                      VerticalAlignment="Center"
+                                                      Fill="{DynamicResource TextSecondaryBrush}"
+                                                      Data="M0,0 L4.5,5 L9,0 Z" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Border" Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Margin="10,0,28,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="None">
+                                <Border Margin="0,4,0,0"
+                                        MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="200"
+                                        Background="{DynamicResource CardBackgroundBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Flat Progress Bar for RAM & Commit Charge -->
+        <Style x:Key="FlatProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Background" Value="{DynamicResource SliderTrackBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource StatusActiveDotBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="4">
+                            <Grid x:Name="PART_Track">
+                                <Border x:Name="PART_Indicator"
+                                        HorizontalAlignment="Left"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="4" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Flat Slider Thumb & Track -->
+        <Style x:Key="FlatSliderThumbStyle" TargetType="Thumb">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbBorder"
+                                Width="16"
+                                Height="16"
+                                CornerRadius="8"
+                                Background="{DynamicResource SliderThumbBgBrush}"
+                                BorderBrush="{DynamicResource SliderThumbBorderBrush}"
+                                BorderThickness="2" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource SliderThumbHoverBgBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SliderTrackRepeatButtonStyle" TargetType="RepeatButton">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent" Height="22" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FlatSliderStyle" TargetType="Slider">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center">
+                            <Border Height="6"
+                                    Margin="8,0"
+                                    CornerRadius="3"
+                                    Background="{DynamicResource SliderTrackBrush}" />
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge"
+                                                  Style="{StaticResource SliderTrackRepeatButtonStyle}">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Grid Height="22">
+                                                    <Border Height="6"
+                                                            Margin="8,0,0,0"
+                                                            CornerRadius="3,0,0,3"
+                                                            Background="{DynamicResource SliderFillBrush}" />
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge"
+                                                  Style="{StaticResource SliderTrackRepeatButtonStyle}" />
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource FlatSliderThumbStyle}" />
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Semantic Status Badge Styles -->
+        <Style x:Key="StatusBadgeBorderStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Background" Value="{DynamicResource StatusNeutralBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource StatusNeutralBorderBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabledMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource StatusActiveBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource StatusActiveBorderBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDisabledMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource StatusDisabledBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource StatusDisabledBorderBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StatusDotStyle" TargetType="Ellipse">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Fill" Value="{DynamicResource StatusNeutralDotBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabledMode}" Value="True">
+                    <Setter Property="Fill" Value="{DynamicResource StatusActiveDotBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDisabledMode}" Value="True">
+                    <Setter Property="Fill" Value="{DynamicResource StatusDisabledDotBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StatusBadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource StatusNeutralFgBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEnabledMode}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource StatusActiveFgBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDisabledMode}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource StatusDisabledFgBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SliderStatePillStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Background" Value="{DynamicResource SliderCustomBadgeBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SliderCustomBadgeBorderBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAtDefaultSize}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource StatusActiveBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource StatusActiveBorderBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SliderStateTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SliderCustomBadgeFgBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAtDefaultSize}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource StatusActiveFgBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="14" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Header -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="CryoFile"
+                           FontSize="19"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Windows virtual memory, page file sizing, and SSD wear monitor"
+                           FontSize="12"
+                           Margin="0,2,0,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <Button x:Name="ThemeToggleButton"
+                    Grid.Column="1"
+                    Style="{StaticResource SecondaryFlatButton}"
+                    MinHeight="32"
+                    Padding="10,6"
+                    FontSize="12"
+                    VerticalAlignment="Center"
+                    Click="OnThemeToggleClick"
+                    ToolTip="{Binding ThemeButtonTooltip}"
+                    AutomationProperties.Name="{Binding ThemeButtonTooltip}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path x:Name="ThemeIconPath"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform"
+                          Margin="0,0,6,0"
+                          VerticalAlignment="Center"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Data="M12,3A9,9 0 1,0 21,12C21,11.5 20.96,11.02 20.88,10.55A7,7 0 0,1 13.45,3.12C12.98,3.04 12.5,3 12,3Z" />
+                    <TextBlock Text="{Binding ThemeButtonText}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Main Two-Column Body -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="1.12*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT COLUMN: Live Memory Monitor + Disks Health -->
+            <StackPanel Grid.Column="0">
+                <!-- Card 1: Page File Status & Live Monitor -->
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="15">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Text="Live Memory &amp; Page File"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                            <Border Grid.Column="1"
+                                    Style="{StaticResource StatusBadgeBorderStyle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource StatusDotStyle}" />
+                                    <TextBlock Text="{Binding StatusText}"
+                                               Style="{StaticResource StatusBadgeTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Separator Margin="0,12,0,12"
+                                   Background="{DynamicResource DividerBrush}"
+                                   Height="1" />
+
+                        <!-- RAM Used -->
+                        <Grid Margin="0,0,0,4">
+                            <TextBlock Text="RAM Used"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="{Binding RamUsageText}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Grid>
+                        <ProgressBar Value="{Binding RamUsagePercent, Mode=OneWay}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource FlatProgressBarStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RamPressure}" Value="{x:Static vm:PressureSeverity.High}">
+                                            <Setter Property="Foreground" Value="{DynamicResource WarningAccentBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RamPressure}" Value="{x:Static vm:PressureSeverity.Critical}">
+                                            <Setter Property="Foreground" Value="{DynamicResource StatusDisabledDotBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+
+                        <!-- Commit Charge -->
+                        <Grid Margin="0,12,0,4">
+                            <TextBlock Text="Commit Charge"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="{Binding CommitUsageText}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Grid>
+                        <ProgressBar Value="{Binding CommitUsagePercent, Mode=OneWay}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource FlatProgressBarStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CommitPressure}" Value="{x:Static vm:PressureSeverity.High}">
+                                            <Setter Property="Foreground" Value="{DynamicResource WarningAccentBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding CommitPressure}" Value="{x:Static vm:PressureSeverity.Critical}">
+                                            <Setter Property="Foreground" Value="{DynamicResource StatusDisabledDotBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+
+                        <Separator Margin="0,12,0,10"
+                                   Background="{DynamicResource DividerBrush}"
+                                   Height="1" />
+
+                        <TextBlock Text="{Binding SessionPageFileUsageText}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding ConfiguredSummaryText}"
+                                   FontSize="11.5"
+                                   Margin="0,3,0,0"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Card 2: Disks Health & Total Data Written -->
+                <Border Margin="0,14,0,0"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="15">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="Disks Health &amp; Total Written"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <Button Content="Refresh"
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource PresetPillButton}"
+                                    Command="{Binding RefreshDisksCommand}" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding DiskHealthItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8"
+                                            Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10,8">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding TitleText}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding BusMediaLabel}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Margin="8,0,0,0"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding MetricsSummaryText}"
+                                                       FontSize="11.5"
+                                                       Margin="0,3,0,0"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- RIGHT COLUMN: Custom Size + Target Drive + Presets + Tweaks + Actions -->
+            <StackPanel Grid.Column="2">
+                <!-- Card 3: Custom Size & Target Drive -->
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="15">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Custom Size &amp; Target Drive"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <Border Grid.Column="1"
+                                    Style="{StaticResource SliderStatePillStyle}">
+                                <TextBlock Text="{Binding SliderBadgeText}"
+                                           Style="{StaticResource SliderStateTextStyle}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Target Drive Dropdown -->
+                        <ComboBox Margin="0,10,0,0"
+                                  Style="{StaticResource FlatComboBoxStyle}"
+                                  ItemsSource="{Binding AvailableDrives}"
+                                  SelectedItem="{Binding SelectedDrive, Mode=TwoWay}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  AutomationProperties.Name="Target drive for pagefile.sys" />
+
+                        <!-- Quick Gaming Presets + Growth Toggle -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <Button Content="8 GB"
+                                        Style="{StaticResource PresetPillButton}"
+                                        Margin="0,0,6,0"
+                                        Command="{Binding ApplyPresetCommand}"
+                                        CommandParameter="8"
+                                        ToolTip="Low Wear preset (8 GB)" />
+                                <Button Content="24 GB"
+                                        Style="{StaticResource PresetPillButton}"
+                                        Margin="0,0,6,0"
+                                        Command="{Binding ApplyPresetCommand}"
+                                        CommandParameter="24"
+                                        ToolTip="Gaming preset (24 GB)" />
+                                <Button Content="32 GB"
+                                        Style="{StaticResource PresetPillButton}"
+                                        Command="{Binding ApplyPresetCommand}"
+                                        CommandParameter="32"
+                                        ToolTip="Heavy preset (32 GB)" />
+                            </StackPanel>
+
+                            <CheckBox Grid.Column="1"
+                                      HorizontalAlignment="Right"
+                                      Content="Allow growth"
+                                      Style="{StaticResource FlatCheckBoxStyle}"
+                                      IsChecked="{Binding IsAllowGrowth, Mode=TwoWay}" />
+                        </Grid>
+
+                        <!-- Initial / Fixed Size Readout -->
+                        <Grid Margin="0,12,0,0">
+                            <TextBlock Text="{Binding SizeHelpText}"
+                                       FontSize="11.5"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="{Binding SelectedSizeLabel}"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Grid>
+
+                        <!-- Primary / Initial Slider -->
+                        <Slider x:Name="SizeSlider"
+                                Margin="0,6,0,0"
+                                Style="{StaticResource FlatSliderStyle}"
+                                Minimum="{Binding MinSliderGb}"
+                                Maximum="{Binding MaxSliderGb}"
+                                TickFrequency="{Binding SliderStepGb}"
+                                SmallChange="{Binding SliderStepGb}"
+                                LargeChange="8"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding SelectedSizeGb, Mode=TwoWay}"
+                                AutomationProperties.Name="Initial or fixed page file size in gigabytes" />
+
+                        <!-- Numbered Scale + Clickable Default Marker -->
+                        <Canvas x:Name="ScaleCanvas"
+                                Height="36"
+                                Margin="0,2,0,4"
+                                ClipToBounds="False"
+                                SizeChanged="OnScaleCanvasSizeChanged" />
+
+                        <!-- Optional Maximum Growth Slider -->
+                        <StackPanel Visibility="{Binding IsAllowGrowth, Converter={StaticResource BoolToVisibility}}"
+                                    Margin="0,4,0,6">
+                            <Grid>
+                                <TextBlock Text="Maximum Growth Limit"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding SelectedMaxGb, StringFormat='{}{0} GB'}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </Grid>
+                            <Slider Margin="0,4,0,0"
+                                    Style="{StaticResource FlatSliderStyle}"
+                                    Minimum="{Binding SelectedSizeGb}"
+                                    Maximum="{Binding MaxSliderGb}"
+                                    TickFrequency="{Binding SliderStepGb}"
+                                    SmallChange="{Binding SliderStepGb}"
+                                    LargeChange="8"
+                                    IsSnapToTickEnabled="True"
+                                    Value="{Binding SelectedMaxGb, Mode=TwoWay}"
+                                    AutomationProperties.Name="Maximum page file growth size in gigabytes" />
+                        </StackPanel>
+
+                        <Button Margin="0,6,0,0"
+                                Content="Apply Custom Size"
+                                Style="{StaticResource PrimaryFlatButton}"
+                                Command="{Binding ApplyCustomSizeCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Card 4: Memory Management Tweaks -->
+                <Border Margin="0,14,0,0"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="15">
+                    <StackPanel>
+                        <TextBlock Text="Memory Management Tweaks"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,10"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                        <CheckBox Style="{StaticResource FlatCheckBoxStyle}"
+                                  Content="Clear Page File at Shutdown (slows shutdown, extra SSD writes)"
+                                  IsChecked="{Binding ClearPageFileAtShutdown, Mode=TwoWay}" />
+
+                        <CheckBox Margin="0,8,0,0"
+                                  Style="{StaticResource FlatCheckBoxStyle}"
+                                  Content="Keep Kernel &amp; Drivers in RAM (DisablePagingExecutive · 32GB+ rec.)"
+                                  IsChecked="{Binding DisablePagingExecutive, Mode=TwoWay}" />
+
+                        <CheckBox Margin="0,8,0,0"
+                                  Style="{StaticResource FlatCheckBoxStyle}"
+                                  Content="Windows Memory Compression (reduces page file writes)"
+                                  IsEnabled="{Binding IsMemoryCompressionAvailable}"
+                                  IsChecked="{Binding MemoryCompressionEnabled, Mode=TwoWay}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Quick Toggle Actions -->
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="Disable Page File"
+                            Style="{StaticResource DangerFlatButton}"
+                            Command="{Binding DisablePageFileCommand}" />
+
+                    <Button Grid.Column="2"
+                            Content="Reset to Windows Auto"
+                            Style="{StaticResource SecondaryFlatButton}"
+                            Command="{Binding EnableAutoPageFileCommand}" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <!-- Error Banner (Conditional) -->
+        <Border Grid.Row="3"
+                Margin="0,14,0,0"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
+                Background="{DynamicResource ErrorBannerBgBrush}"
+                BorderBrush="{DynamicResource ErrorBannerBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="{Binding ErrorMessage}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource ErrorBannerFgBrush}" />
+
+                <Button Grid.Column="2"
+                        Content="Dismiss"
+                        Style="{StaticResource SecondaryFlatButton}"
+                        MinHeight="28"
+                        Padding="10,4"
+                        FontSize="11"
+                        VerticalAlignment="Center"
+                        Command="{Binding DismissErrorCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- Conditional Footer Banner (Restart Pending) -->
+        <Border Grid.Row="4"
+                Margin="0,14,0,0"
+                Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}"
+                Background="{DynamicResource WarningBannerBgBrush}"
+                BorderBrush="{DynamicResource WarningBannerBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="Restart Required to Apply Changes"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource WarningBannerFgBrush}" />
+
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal">
+                    <Button Content="Restart Later"
+                            Style="{StaticResource SecondaryFlatButton}"
+                            MinHeight="32"
+                            Padding="12,6"
+                            FontSize="12"
+                            Margin="0,0,8,0"
+                            Command="{Binding RestartLaterCommand}" />
+
+                    <Button Content="Restart Now"
+                            Style="{StaticResource WarningFlatButton}"
+                            Command="{Binding RestartNowCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
