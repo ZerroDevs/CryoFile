@@ -81,12 +81,12 @@ public sealed class PageFileService
     /// </summary>
     public MemoryTelemetry GetMemoryTelemetry(bool includeWmiPageFileUsage = true)
     {
-        var memoryStatus = new MemoryStatusEx
+        var memoryStatus = new NativeMethods.MemoryStatusEx
         {
-            dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>()
+            dwLength = (uint)Marshal.SizeOf<NativeMethods.MemoryStatusEx>()
         };
 
-        if (!GlobalMemoryStatusEx(ref memoryStatus))
+        if (!NativeMethods.GlobalMemoryStatusEx(ref memoryStatus))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to query system memory status.");
         }
@@ -100,6 +100,8 @@ public sealed class PageFileService
             (allocatedMb, currentUsageMb, peakUsageMb) = QueryPageFileUsageWmi();
         }
 
+        (int modifiedMb, int standbyMb) = QueryMemoryListsMb();
+
         return new MemoryTelemetry(
             memoryStatus.ullTotalPhys,
             memoryStatus.ullAvailPhys,
@@ -107,7 +109,9 @@ public sealed class PageFileService
             memoryStatus.ullAvailPageFile,
             allocatedMb,
             currentUsageMb,
-            peakUsageMb);
+            peakUsageMb,
+            modifiedMb,
+            standbyMb);
     }
 
     /// <summary>
@@ -356,7 +360,7 @@ public sealed class PageFileService
         }
 
         string volumePath = $@"\\.\{driveRoot.TrimEnd('\\')}";
-        using SafeFileHandle handle = CreateFile(
+        using SafeFileHandle handle = NativeMethods.CreateFile(
             volumePath,
             0,
             FileShareRead | FileShareWrite,
@@ -370,14 +374,14 @@ public sealed class PageFileService
             return null;
         }
 
-        var deviceNumber = new StorageDeviceNumber();
-        if (!DeviceIoControl(
+        var deviceNumber = new NativeMethods.StorageDeviceNumber();
+        if (!NativeMethods.DeviceIoControl(
                 handle,
                 IoctlStorageGetDeviceNumber,
                 IntPtr.Zero,
                 0,
                 ref deviceNumber,
-                Marshal.SizeOf<StorageDeviceNumber>(),
+                Marshal.SizeOf<NativeMethods.StorageDeviceNumber>(),
                 out _,
                 IntPtr.Zero))
         {
@@ -385,6 +389,39 @@ public sealed class PageFileService
         }
 
         return deviceNumber.DeviceNumber;
+    }
+
+    private static (int ModifiedMb, int StandbyMb) QueryMemoryListsMb()
+    {
+        try
+        {
+            int size = Marshal.SizeOf<NativeMethods.SystemMemoryListInformation>();
+            if (NativeMethods.NtQuerySystemInformation(
+                    NativeMethods.SystemMemoryListInformationClass,
+                    out NativeMethods.SystemMemoryListInformation info,
+                    size,
+                    out _) == 0)
+            {
+                ulong pageSize = (ulong)Environment.SystemPageSize;
+                int modifiedMb = (int)(((ulong)info.ModifiedPageCount * pageSize) / BytesPerMiB);
+                ulong standbyPages = 0;
+                if (info.PageCountByPriority is not null)
+                {
+                    foreach (nuint count in info.PageCountByPriority)
+                    {
+                        standbyPages += (ulong)count;
+                    }
+                }
+
+                int standbyMb = (int)((standbyPages * pageSize) / BytesPerMiB);
+                return (modifiedMb, standbyMb);
+            }
+        }
+        catch
+        {
+        }
+
+        return (0, 0);
     }
 
     private static (int AllocatedMb, int CurrentUsageMb, int PeakUsageMb) QueryPageFileUsageWmi()
@@ -443,53 +480,5 @@ public sealed class PageFileService
             .Where(static line => !string.IsNullOrWhiteSpace(line))
             .Select(static line => line.Trim())
             .ToArray();
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern SafeFileHandle CreateFile(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        IntPtr lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        IntPtr hTemplateFile);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(
-        SafeFileHandle hDevice,
-        uint dwIoControlCode,
-        IntPtr lpInBuffer,
-        int nInBufferSize,
-        ref StorageDeviceNumber lpOutBuffer,
-        int nOutBufferSize,
-        out int lpBytesReturned,
-        IntPtr lpOverlapped);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatusEx
-    {
-        public uint dwLength;
-        public uint dwMemoryLoad;
-        public ulong ullTotalPhys;
-        public ulong ullAvailPhys;
-        public ulong ullTotalPageFile;
-        public ulong ullAvailPageFile;
-        public ulong ullTotalVirtual;
-        public ulong ullAvailVirtual;
-        public ulong ullAvailExtendedVirtual;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct StorageDeviceNumber
-    {
-        public int DeviceType;
-        public int DeviceNumber;
-        public int PartitionNumber;
     }
 }

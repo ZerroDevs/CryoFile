@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:CryoFile.ViewModels"
         Title="CryoFile"
-        Width="800"
-        MinHeight="540"
+        Icon="pack://application:,,,/CryoFile;component/Images/CryoFile.ico"
+        Width="810"
+        MinHeight="575"
         SizeToContent="Height"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
@@ -17,7 +18,6 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
-        <!-- Shared accessible focus indicator -->
         <Style x:Key="FlatFocusVisual">
             <Setter Property="Control.Template">
                 <Setter.Value>
@@ -32,7 +32,6 @@
             </Setter>
         </Style>
 
-        <!-- Base Flat Button Style -->
         <Style x:Key="FlatButtonBase" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
             <Setter Property="FontFamily" Value="Segoe UI" />
@@ -140,7 +139,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Flat CheckBox -->
         <Style x:Key="FlatCheckBoxStyle" TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FlatFocusVisual}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -192,7 +190,6 @@
             </Setter>
         </Style>
 
-        <!-- Flat ComboBox -->
         <Style x:Key="FlatComboBoxItemStyle" TargetType="ComboBoxItem">
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -299,7 +296,6 @@
             </Setter>
         </Style>
 
-        <!-- Flat Progress Bar for RAM & Commit Charge -->
         <Style x:Key="FlatProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="8" />
             <Setter Property="Minimum" Value="0" />
@@ -323,7 +319,6 @@
             </Setter>
         </Style>
 
-        <!-- Flat Slider Thumb & Track -->
         <Style x:Key="FlatSliderThumbStyle" TargetType="Thumb">
             <Setter Property="Width" Value="16" />
             <Setter Property="Height" Value="16" />
@@ -403,7 +398,6 @@
             </Setter>
         </Style>
 
-        <!-- Semantic Status Badge Styles -->
         <Style x:Key="StatusBadgeBorderStyle" TargetType="Border">
             <Setter Property="CornerRadius" Value="4" />
             <Setter Property="BorderThickness" Value="1" />
@@ -484,6 +478,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="14" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="14" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -496,11 +492,25 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock Text="CryoFile"
-                           FontSize="19"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="Windows virtual memory, page file sizing, and SSD wear monitor"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="CryoFile"
+                               FontSize="19"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Border Margin="8,0,0,0"
+                            Padding="7,2"
+                            CornerRadius="4"
+                            BorderThickness="1"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource SubtleSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}">
+                        <TextBlock Text="{Binding AppVersionDisplay}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Text="Windows virtual memory, page file sizing, SSD wear monitor, and self-updater"
                            FontSize="12"
                            Margin="0,2,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -541,7 +551,6 @@
 
             <!-- LEFT COLUMN: Live Memory Monitor + Disks Health -->
             <StackPanel Grid.Column="0">
-                <!-- Card 1: Page File Status & Live Monitor -->
                 <Border Background="{DynamicResource CardBackgroundBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
@@ -575,7 +584,6 @@
                                    Background="{DynamicResource DividerBrush}"
                                    Height="1" />
 
-                        <!-- RAM Used -->
                         <Grid Margin="0,0,0,4">
                             <TextBlock Text="RAM Used"
                                        FontSize="11"
@@ -602,8 +610,7 @@
                             </ProgressBar.Style>
                         </ProgressBar>
 
-                        <!-- Commit Charge -->
-                        <Grid Margin="0,12,0,4">
+                        <Grid Margin="0,11,0,4">
                             <TextBlock Text="Commit Charge"
                                        FontSize="11"
                                        FontWeight="SemiBold"
@@ -638,11 +645,28 @@
                                    FontWeight="SemiBold"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding MemoryListsText}"
+                                   FontSize="11.5"
+                                   Margin="0,3,0,0"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock Text="{Binding ConfiguredSummaryText}"
                                    FontSize="11.5"
                                    Margin="0,3,0,0"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                        <Grid Margin="0,10,0,0">
+                            <TextBlock Text="{Binding AppWorkingSetText}"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Button Content="Trim RAM"
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource PresetPillButton}"
+                                    Command="{Binding TrimRamNowCommand}"
+                                    ToolTip="Compact GC heap and trim CryoFile working set" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
@@ -711,7 +735,6 @@
 
             <!-- RIGHT COLUMN: Custom Size + Target Drive + Presets + Tweaks + Actions -->
             <StackPanel Grid.Column="2">
-                <!-- Card 3: Custom Size & Target Drive -->
                 <Border Background="{DynamicResource CardBackgroundBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
@@ -736,7 +759,6 @@
                             </Border>
                         </Grid>
 
-                        <!-- Target Drive Dropdown -->
                         <ComboBox Margin="0,10,0,0"
                                   Style="{StaticResource FlatComboBoxStyle}"
                                   ItemsSource="{Binding AvailableDrives}"
@@ -744,7 +766,6 @@
                                   DisplayMemberPath="DisplayLabel"
                                   AutomationProperties.Name="Target drive for pagefile.sys" />
 
-                        <!-- Quick Gaming Presets + Growth Toggle -->
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -756,19 +777,16 @@
                                         Style="{StaticResource PresetPillButton}"
                                         Margin="0,0,6,0"
                                         Command="{Binding ApplyPresetCommand}"
-                                        CommandParameter="8"
-                                        ToolTip="Low Wear preset (8 GB)" />
+                                        CommandParameter="8" />
                                 <Button Content="24 GB"
                                         Style="{StaticResource PresetPillButton}"
                                         Margin="0,0,6,0"
                                         Command="{Binding ApplyPresetCommand}"
-                                        CommandParameter="24"
-                                        ToolTip="Gaming preset (24 GB)" />
+                                        CommandParameter="24" />
                                 <Button Content="32 GB"
                                         Style="{StaticResource PresetPillButton}"
                                         Command="{Binding ApplyPresetCommand}"
-                                        CommandParameter="32"
-                                        ToolTip="Heavy preset (32 GB)" />
+                                        CommandParameter="32" />
                             </StackPanel>
 
                             <CheckBox Grid.Column="1"
@@ -778,8 +796,7 @@
                                       IsChecked="{Binding IsAllowGrowth, Mode=TwoWay}" />
                         </Grid>
 
-                        <!-- Initial / Fixed Size Readout -->
-                        <Grid Margin="0,12,0,0">
+                        <Grid Margin="0,11,0,0">
                             <TextBlock Text="{Binding SizeHelpText}"
                                        FontSize="11.5"
                                        VerticalAlignment="Center"
@@ -792,9 +809,8 @@
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
                         </Grid>
 
-                        <!-- Primary / Initial Slider -->
                         <Slider x:Name="SizeSlider"
-                                Margin="0,6,0,0"
+                                Margin="0,5,0,0"
                                 Style="{StaticResource FlatSliderStyle}"
                                 Minimum="{Binding MinSliderGb}"
                                 Maximum="{Binding MaxSliderGb}"
@@ -805,14 +821,12 @@
                                 Value="{Binding SelectedSizeGb, Mode=TwoWay}"
                                 AutomationProperties.Name="Initial or fixed page file size in gigabytes" />
 
-                        <!-- Numbered Scale + Clickable Default Marker -->
                         <Canvas x:Name="ScaleCanvas"
                                 Height="36"
                                 Margin="0,2,0,4"
                                 ClipToBounds="False"
                                 SizeChanged="OnScaleCanvasSizeChanged" />
 
-                        <!-- Optional Maximum Growth Slider -->
                         <StackPanel Visibility="{Binding IsAllowGrowth, Converter={StaticResource BoolToVisibility}}"
                                     Margin="0,4,0,6">
                             <Grid>
@@ -875,7 +889,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Quick Toggle Actions -->
                 <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -896,9 +909,74 @@
             </StackPanel>
         </Grid>
 
-        <!-- Error Banner (Conditional) -->
-        <Border Grid.Row="3"
-                Margin="0,14,0,0"
+        <!-- Updates & Rollback Card -->
+        <Border Grid.Row="4"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,11">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Updates"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Margin="10,0,10,0"
+                                Content="{Binding UpdateChannelDisplay}"
+                                Style="{StaticResource PresetPillButton}"
+                                Command="{Binding ToggleUpdateChannelCommand}"
+                                ToolTip="Switch between Stable and Preview GitHub release channels" />
+                        <TextBlock Text="{Binding UpdateStatusText}"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{Binding RollbackButtonText}"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource PresetPillButton}"
+                                Visibility="{Binding IsRollbackReady, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding RollbackUpdateCommand}" />
+                        <Button Content="Cancel"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource PresetPillButton}"
+                                Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding CancelUpdateCommand}" />
+                        <Button Content="{Binding InstallUpdateButtonText}"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource PrimaryFlatButton}"
+                                MinHeight="28"
+                                Padding="11,5"
+                                FontSize="11.5"
+                                Visibility="{Binding HasAvailableUpdate, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding InstallUpdateCommand}" />
+                        <Button Content="Check Updates"
+                                Style="{StaticResource PresetPillButton}"
+                                Command="{Binding CheckUpdatesCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <ProgressBar Margin="0,8,0,0"
+                             Height="6"
+                             Style="{StaticResource FlatProgressBarStyle}"
+                             Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVisibility}}"
+                             Value="{Binding UpdateProgressPercent, Mode=OneWay}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Error Banner -->
+        <Border Grid.Row="5"
+                Margin="0,12,0,0"
                 Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
                 Background="{DynamicResource ErrorBannerBgBrush}"
                 BorderBrush="{DynamicResource ErrorBannerBorderBrush}"
@@ -931,8 +1009,8 @@
         </Border>
 
         <!-- Conditional Footer Banner (Restart Pending) -->
-        <Border Grid.Row="4"
-                Margin="0,14,0,0"
+        <Border Grid.Row="6"
+                Margin="0,12,0,0"
                 Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}"
                 Background="{DynamicResource WarningBannerBgBrush}"
                 BorderBrush="{DynamicResource WarningBannerBorderBrush}"

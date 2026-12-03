@@ -6,16 +6,40 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>AnyCPU;x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <AssemblyName>CryoFile</AssemblyName>
     <RootNamespace>CryoFile</RootNamespace>
-    <Version>1.1.0</Version>
+    <ApplicationIcon>Images\CryoFile.ico</ApplicationIcon>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\VERSION').Trim())</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
     <Product>CryoFile</Product>
+    <Authors>ZeroNuxi</Authors>
+    <Company>ZeroNuxi - ZerroDevs</Company>
+    <Copyright>Copyright © 2026 ZeroNuxi</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>Lightweight native Windows utility for virtual memory, page file sizing, memory tweaks, and SSD wear monitoring.</Description>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="10.0.0" />
+    <Resource Include="Images\CryoFile.ico" />
+    <None Include="VERSION" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 
 </Project>

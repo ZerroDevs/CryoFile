@@ -21,7 +21,9 @@ public sealed record MemoryTelemetry(
     ulong AvailableCommitBytes,
     int ActivePageFileAllocatedMb,
     int ActivePageFileUsageMb,
-    int ActivePageFilePeakMb)
+    int ActivePageFilePeakMb,
+    int ModifiedRamMb = 0,
+    int StandbyRamMb = 0)
 {
     public ulong UsedPhysicalBytes =>
         TotalPhysicalBytes > AvailablePhysicalBytes

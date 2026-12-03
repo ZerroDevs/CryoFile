@@ -166,7 +166,7 @@ public sealed class DiskHealthService
     {
         telemetry = default;
 
-        using SafeFileHandle handle = CreateFile(
+        using SafeFileHandle handle = NativeMethods.CreateFile(
             $@"\\.\PhysicalDrive{diskNumber}",
             GenericRead,
             FileShareRead | FileShareWrite,
@@ -190,10 +190,10 @@ public sealed class DiskHealthService
         BitConverter.GetBytes(40).CopyTo(buffer, 24); // ProtocolDataOffset
         BitConverter.GetBytes(512).CopyTo(buffer, 28); // ProtocolDataLength
 
-        if (!DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
+        if (!NativeMethods.DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
         {
             BitConverter.GetBytes(StorageDeviceProtocolSpecificProperty).CopyTo(buffer, 0);
-            if (!DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
+            if (!NativeMethods.DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
             {
                 return false;
             }
@@ -383,26 +383,4 @@ public sealed class DiskHealthService
         double WrittenGb,
         double ReadGb,
         ulong PowerOnHours);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern SafeFileHandle CreateFile(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        IntPtr lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        IntPtr hTemplateFile);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(
-        SafeFileHandle hDevice,
-        uint dwIoControlCode,
-        byte[] lpInBuffer,
-        int nInBufferSize,
-        byte[] lpOutBuffer,
-        int nOutBufferSize,
-        out int lpBytesReturned,
-        IntPtr lpOverlapped);
 }

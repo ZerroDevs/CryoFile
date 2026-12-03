@@ -37,7 +37,8 @@ public partial class MainWindow : Window
             diskHealthService,
             memoryTweaksService,
             powerService,
-            ConfirmRestart)
+            ConfirmRestart,
+            ConfirmAction)
         {
             IsDarkTheme = themeService.CurrentTheme == AppTheme.Dark
         };
@@ -47,6 +48,8 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        Deactivated += OnDeactivated;
+        StateChanged += OnStateChanged;
         Closed += OnClosed;
     }
 
@@ -60,6 +63,28 @@ public partial class MainWindow : Window
         UpdateThemeIcon();
         _viewModel.RefreshStatus();
         RenderScaleTicks();
+
+        MemoryTrimService.Instance.ScheduleTrim(MemoryTrimService.LoadedDelay);
+
+        if (SettingsService.Instance.Current.AutomaticUpdateChecks)
+        {
+            _ = _viewModel.CheckForUpdatesAsync(userInitiated: false);
+        }
+    }
+
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        MemoryTrimService.Instance.ScheduleTrim(skipIfRecentlyTrimmed: true);
+    }
+
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
+        bool minimized = WindowState == WindowState.Minimized;
+        _viewModel.SetWindowMinimized(minimized);
+        if (minimized)
+        {
+            MemoryTrimService.Instance.ScheduleTrim(TimeSpan.FromMilliseconds(350));
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -84,6 +109,8 @@ public partial class MainWindow : Window
     {
         AppTheme next = _themeService.ToggleTheme(this);
         _viewModel.IsDarkTheme = next == AppTheme.Dark;
+        SettingsService.Instance.Current.Theme = next.ToString();
+        SettingsService.Instance.Save();
         UpdateThemeIcon();
     }
 
@@ -189,6 +216,19 @@ public partial class MainWindow : Window
             "Confirm Restart",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        return result == MessageBoxResult.Yes;
+    }
+
+    private bool ConfirmAction(string message)
+    {
+        MessageBoxResult result = MessageBox.Show(
+            this,
+            message,
+            "CryoFile",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
             MessageBoxResult.No);
 
         return result == MessageBoxResult.Yes;

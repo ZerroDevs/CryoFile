@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Threading;
 using CryoFile.Models;
 using CryoFile.Services;
@@ -24,7 +26,8 @@ public enum PressureSeverity
 }
 
 /// <summary>
-/// Coordinates CryoFile state: live memory telemetry, disk health, drive picker, slider sizing, and memory tweaks.
+/// Coordinates CryoFile state: live memory telemetry, disk health, drive picker, slider sizing,
+/// memory tweaks, working-set trimming, and self-updates.
 /// </summary>
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -36,12 +39,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly MemoryTweaksService _memoryTweaksService;
     private readonly PowerService _powerService;
     private readonly Func<bool> _confirmRestart;
+    private readonly Func<string, bool> _confirmAction;
     private readonly DispatcherTimer _monitorTimer;
 
     private PageFileMode _currentMode = PageFileMode.Unknown;
     private string _statusText = "Checking...";
     private string _configuredSummaryText = "Reading system configuration...";
-    private string _sessionSummaryText = "Reading session state...";
 
     private double _ramUsagePercent;
     private string _ramUsageText = "-";
@@ -51,6 +54,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _commitUsageText = "-";
     private PressureSeverity _commitPressure = PressureSeverity.Normal;
     private string _sessionPageFileUsageText = "-";
+    private string _memoryListsText = "-";
+    private string _appWorkingSetText = "-";
 
     private IReadOnlyList<DiskHealthInfo> _diskHealthItems = Array.Empty<DiskHealthInfo>();
     private IReadOnlyList<DriveOption> _availableDrives = Array.Empty<DriveOption>();
@@ -76,11 +81,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _isMemoryCompressionAvailable;
     private bool _isSyncingTweaks;
 
+    private bool _isWindowMinimized;
     private int _timerTickCount;
     private bool _isSlowRefreshRunning;
     private bool _isRestartPending;
     private string? _errorMessage;
     private bool _isDarkTheme;
+
+    // Update state
+    private ReleaseInfo? _availableRelease;
+    private string _updateChannel = UpdateService.NormalizeChannel(SettingsService.Instance.Current.UpdateChannel);
+    private string _updateStatusText = $"v{UpdateService.CurrentVersion}";
+    private bool _isCheckingUpdates;
+    private bool _isDownloadingUpdate;
+    private int _updateProgressPercent;
+    private bool _isRollbackReady;
+    private string _rollbackButtonText = "Rollback";
+    private CancellationTokenSource? _updateCts;
 
     public MainViewModel(
         PageFileService pageFileService,
@@ -88,6 +105,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         MemoryTweaksService memoryTweaksService,
         PowerService powerService,
         Func<bool> confirmRestart,
+        Func<string, bool>? confirmAction = null,
         bool enableTimer = true)
     {
         _pageFileService = pageFileService;
@@ -95,6 +113,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _memoryTweaksService = memoryTweaksService;
         _powerService = powerService;
         _confirmRestart = confirmRestart;
+        _confirmAction = confirmAction ?? (_ => true);
 
         DisablePageFileCommand = new RelayCommand(DisablePageFile, CanExecuteDisable);
         EnableAutoPageFileCommand = new RelayCommand(EnableAutoPageFile, CanExecuteEnableAuto);
@@ -102,6 +121,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ApplyPresetCommand = new RelayCommand<int>(ApplyPreset);
         SnapToDefaultCommand = new RelayCommand(SnapToDefault, () => !IsAtDefaultSize);
         RefreshDisksCommand = new RelayCommand(() => _ = RefreshSlowTelemetryAsync());
+        TrimRamNowCommand = new RelayCommand(TrimAppMemoryNow);
+        CheckUpdatesCommand = new RelayCommand(() => _ = CheckForUpdatesAsync(userInitiated: true), () => !IsCheckingUpdates && !IsDownloadingUpdate);
+        InstallUpdateCommand = new RelayCommand(() => _ = InstallAvailableUpdateAsync(), () => HasAvailableUpdate && !IsDownloadingUpdate && !IsCheckingUpdates);
+        CancelUpdateCommand = new RelayCommand(CancelUpdateDownload, () => IsDownloadingUpdate);
+        RollbackUpdateCommand = new RelayCommand(TriggerRollback, () => IsRollbackReady && !IsDownloadingUpdate && !IsCheckingUpdates);
+        ToggleUpdateChannelCommand = new RelayCommand(ToggleUpdateChannel, () => !IsDownloadingUpdate && !IsCheckingUpdates);
         RestartNowCommand = new RelayCommand(RestartNow, () => IsRestartPending);
         RestartLaterCommand = new RelayCommand(RestartLater, () => IsRestartPending);
         DismissErrorCommand = new RelayCommand(DismissError, () => HasError);
@@ -126,10 +151,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand<int> ApplyPresetCommand { get; }
     public RelayCommand SnapToDefaultCommand { get; }
     public RelayCommand RefreshDisksCommand { get; }
+    public RelayCommand TrimRamNowCommand { get; }
+    public RelayCommand CheckUpdatesCommand { get; }
+    public RelayCommand InstallUpdateCommand { get; }
+    public RelayCommand CancelUpdateCommand { get; }
+    public RelayCommand RollbackUpdateCommand { get; }
+    public RelayCommand ToggleUpdateChannelCommand { get; }
     public RelayCommand RestartNowCommand { get; }
     public RelayCommand RestartLaterCommand { get; }
     public RelayCommand DismissErrorCommand { get; }
 
+    public string AppVersionDisplay => $"v{UpdateService.CurrentVersion}";
     public int MinSliderGb => 4;
     public int SliderStepGb => SliderStep;
 
@@ -161,6 +193,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             int clamped = Math.Clamp(value, MinSliderGb, MaxSliderGb);
             if (SetProperty(ref _selectedSizeGb, clamped))
             {
+                MemoryTrimService.Instance.PauseForInteraction();
                 if (!IsAllowGrowth || _selectedMaxGb < clamped)
                 {
                     SelectedMaxGb = clamped;
@@ -183,6 +216,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             int clamped = Math.Clamp(value, SelectedSizeGb, MaxSliderGb);
             if (SetProperty(ref _selectedMaxGb, clamped))
             {
+                MemoryTrimService.Instance.PauseForInteraction();
                 OnPropertyChanged(nameof(SelectedSizeLabel));
                 OnPropertyChanged(nameof(SliderBadgeText));
                 ApplyCustomSizeCommand.RaiseCanExecuteChanged();
@@ -218,7 +252,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedSizeLabel =>
         IsAllowGrowth
-            ? string.Create(CultureInfo.InvariantCulture, $"{SelectedSizeGb} – {SelectedMaxGb} GB")
+            ? string.Create(CultureInfo.InvariantCulture, $"{SelectedSizeGb} - {SelectedMaxGb} GB")
             : string.Create(CultureInfo.InvariantCulture, $"{SelectedSizeGb} GB");
 
     public string SizeHelpText =>
@@ -309,12 +343,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set => SetProperty(ref _configuredSummaryText, value);
     }
 
-    public string SessionSummaryText
-    {
-        get => _sessionSummaryText;
-        private set => SetProperty(ref _sessionSummaryText, value);
-    }
-
     public double RamUsagePercent
     {
         get => _ramUsagePercent;
@@ -355,6 +383,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _sessionPageFileUsageText;
         private set => SetProperty(ref _sessionPageFileUsageText, value);
+    }
+
+    public string MemoryListsText
+    {
+        get => _memoryListsText;
+        private set => SetProperty(ref _memoryListsText, value);
+    }
+
+    public string AppWorkingSetText
+    {
+        get => _appWorkingSetText;
+        private set => SetProperty(ref _appWorkingSetText, value);
     }
 
     public IReadOnlyList<DiskHealthInfo> DiskHealthItems
@@ -449,8 +489,92 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string ThemeButtonText => IsDarkTheme ? "Light" : "Dark";
     public string ThemeButtonTooltip => IsDarkTheme ? "Switch to Light mode" : "Switch to Dark mode";
 
+    public string UpdateChannel
+    {
+        get => _updateChannel;
+        private set
+        {
+            if (SetProperty(ref _updateChannel, value))
+            {
+                OnPropertyChanged(nameof(UpdateChannelDisplay));
+            }
+        }
+    }
+
+    public string UpdateChannelDisplay => $"Channel: {UpdateChannel}";
+
+    public string UpdateStatusText
+    {
+        get => _updateStatusText;
+        private set => SetProperty(ref _updateStatusText, value);
+    }
+
+    public bool IsCheckingUpdates
+    {
+        get => _isCheckingUpdates;
+        private set
+        {
+            if (SetProperty(ref _isCheckingUpdates, value))
+            {
+                CheckUpdatesCommand.RaiseCanExecuteChanged();
+                InstallUpdateCommand.RaiseCanExecuteChanged();
+                RollbackUpdateCommand.RaiseCanExecuteChanged();
+                ToggleUpdateChannelCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsDownloadingUpdate
+    {
+        get => _isDownloadingUpdate;
+        private set
+        {
+            if (SetProperty(ref _isDownloadingUpdate, value))
+            {
+                CheckUpdatesCommand.RaiseCanExecuteChanged();
+                InstallUpdateCommand.RaiseCanExecuteChanged();
+                CancelUpdateCommand.RaiseCanExecuteChanged();
+                RollbackUpdateCommand.RaiseCanExecuteChanged();
+                ToggleUpdateChannelCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public int UpdateProgressPercent
+    {
+        get => _updateProgressPercent;
+        private set => SetProperty(ref _updateProgressPercent, value);
+    }
+
+    public bool HasAvailableUpdate => _availableRelease is not null;
+    public string InstallUpdateButtonText => _availableRelease is not null ? $"Install v{_availableRelease.Version}" : "Install Update";
+
+    public bool IsRollbackReady
+    {
+        get => _isRollbackReady;
+        private set
+        {
+            if (SetProperty(ref _isRollbackReady, value))
+            {
+                RollbackUpdateCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string RollbackButtonText
+    {
+        get => _rollbackButtonText;
+        private set => SetProperty(ref _rollbackButtonText, value);
+    }
+
+    public void SetWindowMinimized(bool minimized)
+    {
+        _isWindowMinimized = minimized;
+        _monitorTimer.Interval = minimized ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(2);
+    }
+
     /// <summary>
-    /// Loads full configuration, eligible drives, disk health, and memory tweaks.
+    /// Loads full configuration, eligible drives, disk health, memory tweaks, and update readiness.
     /// </summary>
     public void RefreshStatus()
     {
@@ -467,20 +591,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             ApplyPageFileStatus(status, drives);
             ApplyTweaksState(tweaks);
+            RefreshUpdateReadiness();
         }
         catch (Exception ex)
         {
             CurrentMode = PageFileMode.Unknown;
             StatusText = "Unavailable";
             ConfiguredSummaryText = "Could not read Page File configuration.";
-            SessionSummaryText = "Memory details unavailable.";
             ErrorMessage = FormatActionError("Failed to read system status", ex);
         }
     }
 
-    /// <summary>
-    /// Refreshes lightweight live RAM and Commit Charge telemetry.
-    /// </summary>
     public void RefreshLiveMemory(bool includeWmiUsage = false)
     {
         try
@@ -490,7 +611,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch
         {
-            // Avoid interrupting UI during transient timer polls.
         }
     }
 
@@ -516,12 +636,208 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch
         {
-            // Keep prior telemetry if background poll fails transiently.
         }
         finally
         {
             _isSlowRefreshRunning = false;
         }
+    }
+
+    public void RefreshUpdateReadiness()
+    {
+        try
+        {
+            UpdateCompletionInfo? completed = UpdateCompletionService.ReadPending(UpdateService.CurrentVersion);
+            if (completed != null)
+            {
+                UpdateStatusText = $"Updated from v{completed.FromVersion} to v{completed.ToVersion}";
+                UpdateCompletionService.Clear();
+            }
+
+            RollbackReadinessResult rollback = RollbackReadinessService.Verify();
+            UpdateBackupInfo? backup = rollback.Ready ? UpdateBackupService.GetCurrent() : null;
+            IsRollbackReady = rollback.Ready && backup != null;
+            RollbackButtonText = backup != null ? $"Rollback v{backup.Version}" : "Rollback";
+        }
+        catch
+        {
+            IsRollbackReady = false;
+        }
+    }
+
+    public async Task CheckForUpdatesAsync(bool userInitiated)
+    {
+        if (IsCheckingUpdates || IsDownloadingUpdate)
+        {
+            return;
+        }
+
+        IsCheckingUpdates = true;
+        UpdateStatusText = "Checking GitHub Releases...";
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            ReleaseInfo? release = await UpdateService.Instance.GetLatestReleaseAsync(cts.Token);
+
+            if (release == null)
+            {
+                _availableRelease = null;
+                OnPropertyChanged(nameof(HasAvailableUpdate));
+                OnPropertyChanged(nameof(InstallUpdateButtonText));
+                InstallUpdateCommand.RaiseCanExecuteChanged();
+                UpdateStatusService.Instance.Record(UpdateCheckOutcome.NoReleases, UpdateService.CurrentVersion);
+                UpdateStatusText = $"v{UpdateService.CurrentVersion} (no releases published yet)";
+                return;
+            }
+
+            if (UpdateService.IsNewer(release.Version, UpdateService.CurrentVersion))
+            {
+                _availableRelease = release;
+                OnPropertyChanged(nameof(HasAvailableUpdate));
+                OnPropertyChanged(nameof(InstallUpdateButtonText));
+                InstallUpdateCommand.RaiseCanExecuteChanged();
+                UpdateStatusService.Instance.Record(UpdateCheckOutcome.Available, release.Version, release.AssetName);
+                UpdateStatusText = release.IsDeltaPatch
+                    ? $"Update v{release.Version} ready (delta patch)"
+                    : $"Update v{release.Version} available ({release.AssetName})";
+            }
+            else
+            {
+                _availableRelease = null;
+                OnPropertyChanged(nameof(HasAvailableUpdate));
+                OnPropertyChanged(nameof(InstallUpdateButtonText));
+                InstallUpdateCommand.RaiseCanExecuteChanged();
+                UpdateStatusService.Instance.Record(UpdateCheckOutcome.UpToDate, UpdateService.CurrentVersion);
+                UpdateStatusText = $"Up to date (v{UpdateService.CurrentVersion})";
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusService.Instance.Record(UpdateCheckOutcome.Failed, UpdateService.CurrentVersion, ex.Message);
+            if (userInitiated)
+            {
+                UpdateStatusText = $"Update check failed: {ex.Message}";
+            }
+            else
+            {
+                UpdateStatusText = $"v{UpdateService.CurrentVersion}";
+            }
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
+    private async Task InstallAvailableUpdateAsync()
+    {
+        ReleaseInfo? release = _availableRelease;
+        if (release == null || IsDownloadingUpdate || IsCheckingUpdates)
+        {
+            return;
+        }
+
+        IsDownloadingUpdate = true;
+        UpdateProgressPercent = 0;
+        _updateCts?.Dispose();
+        _updateCts = new CancellationTokenSource();
+
+        try
+        {
+            var progress = new Progress<UpdateDownloadProgress>(p =>
+            {
+                UpdateProgressPercent = p.Percent;
+                double mbps = p.BytesPerSecond / (1024d * 1024d);
+                UpdateStatusText = p.TotalBytes.HasValue
+                    ? $"Downloading v{release.Version}: {p.Percent}% ({mbps:0.0} MB/s)"
+                    : $"Downloading v{release.Version}...";
+            });
+
+            PreparedUpdate prepared = await UpdateService.Instance.DownloadAsync(release, progress, _updateCts.Token);
+
+            UpdateStatusText = $"Creating verified rollback backup (v{UpdateService.CurrentVersion})...";
+            string? backupPath = null;
+            if (prepared.Kind != UpdateAssetKind.Installer)
+            {
+                await Task.Run(() => UpdateBackupService.CreateBackup(UpdateService.CurrentVersion));
+                backupPath = UpdateBackupService.GetCurrent()?.Path;
+            }
+
+            string? updateId = UpdateCompletionService.RecordPending(UpdateService.CurrentVersion, release.Version);
+            UpdateStatusText = $"Applying update v{release.Version}...";
+            UpdateService.LaunchUpdater(prepared, updateId, backupPath);
+
+            Application.Current.Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatusText = $"Download canceled (v{UpdateService.CurrentVersion})";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"Update failed: {ex.Message}";
+            ErrorMessage = FormatActionError("Update installation failed", ex);
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+            UpdateProgressPercent = 0;
+            _updateCts?.Dispose();
+            _updateCts = null;
+        }
+    }
+
+    private void CancelUpdateDownload()
+    {
+        _updateCts?.Cancel();
+    }
+
+    private void TriggerRollback()
+    {
+        UpdateBackupInfo? backup = UpdateBackupService.GetCurrent();
+        if (backup == null)
+        {
+            ErrorMessage = "No verified rollback backup is available.";
+            return;
+        }
+
+        if (!_confirmAction($"Restore CryoFile back to v{backup.Version}?\n\nCryoFile will close, restore files, and relaunch."))
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateService.LaunchRollback(backup.Path);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = FormatActionError("Rollback failed", ex);
+        }
+    }
+
+    private void ToggleUpdateChannel()
+    {
+        string next = UpdateChannel == "Stable" ? "Preview" : "Stable";
+        UpdateChannel = next;
+        SettingsService.Instance.Current.UpdateChannel = next;
+        SettingsService.Instance.Save();
+        UpdateService.Instance.ResetChannelCache();
+        _ = CheckForUpdatesAsync(userInitiated: true);
+    }
+
+    private void TrimAppMemoryNow()
+    {
+        MemoryTrimService.Instance.ScheduleTrim(TimeSpan.FromMilliseconds(50));
+        var refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        refreshTimer.Tick += (_, _) =>
+        {
+            refreshTimer.Stop();
+            UpdateAppWorkingSet();
+        };
+        refreshTimer.Start();
     }
 
     public static IReadOnlyList<ScaleTick> BuildScaleTicks(int minGb, int maxGb, int defaultGb, int stepGb)
@@ -565,10 +881,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _monitorTimer.Stop();
         _monitorTimer.Tick -= OnMonitorTimerTick;
+        _updateCts?.Cancel();
+        _updateCts?.Dispose();
     }
 
     private void OnMonitorTimerTick(object? sender, EventArgs e)
     {
+        if (_isWindowMinimized)
+        {
+            return;
+        }
+
         _timerTickCount++;
         RefreshLiveMemory(includeWmiUsage: false);
 
@@ -691,6 +1014,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         CommitUsageText = string.Create(CultureInfo.InvariantCulture, $"{commitUsed} / {commitLimit} ({telemetry.CommitUsedPercent:0}%)");
         CommitPressure = ClassifyPressure(telemetry.CommitUsedPercent);
 
+        MemoryListsText = $"Modified: {PageFileService.FormatMegabytes(telemetry.ModifiedRamMb)} · Standby: {PageFileService.FormatMegabytes(telemetry.StandbyRamMb)}";
+        UpdateAppWorkingSet();
+
         if (includeSessionUsage)
         {
             SessionPageFileUsageText = telemetry.ActivePageFileAllocatedMb > 0
@@ -698,10 +1024,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 : telemetry.IsPageFileActiveInSession
                     ? "Session PageFile: Active"
                     : "Session PageFile: None active (0 MB)";
+        }
+    }
 
-            SessionSummaryText = telemetry.IsPageFileActiveInSession
-                ? $"Current session: Active (+{PageFileService.FormatMemorySize(telemetry.ActiveSessionPageFileBytes)} backing commit)"
-                : "Current session: No active page file.";
+    private void UpdateAppWorkingSet()
+    {
+        try
+        {
+            using Process current = Process.GetCurrentProcess();
+            double wsMb = current.WorkingSet64 / (1024d * 1024d);
+            AppWorkingSetText = string.Create(CultureInfo.InvariantCulture, $"CryoFile RAM: {wsMb:0.0} MB");
+        }
+        catch
+        {
         }
     }
 
@@ -860,15 +1195,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void RestartLater()
-    {
-        IsRestartPending = false;
-    }
-
-    private void DismissError()
-    {
-        ErrorMessage = null;
-    }
+    private void RestartLater() => IsRestartPending = false;
+    private void DismissError() => ErrorMessage = null;
 
     private bool CanExecuteDisable() =>
         CurrentMode is PageFileMode.EnabledAuto or PageFileMode.EnabledCustom;
@@ -902,10 +1230,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _ => PressureSeverity.Normal
     };
 
-    private static int RoundToStep(double value, int step)
-    {
-        return (int)(Math.Round(value / step, MidpointRounding.AwayFromZero) * step);
-    }
+    private static int RoundToStep(double value, int step) =>
+        (int)(Math.Round(value / step, MidpointRounding.AwayFromZero) * step);
 
     private static string BuildConfiguredSummary(PageFileStatus status)
     {

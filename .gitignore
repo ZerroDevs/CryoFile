@@ -2,6 +2,7 @@
 bin/
 obj/
 publish/
+release/
 out/
 .vs/
 *.user
@@ -13,4 +14,6 @@ TestResults/
 *.log
 *.nupkg
 *.snupkg
+*.sha256
 artifacts/
+Installer/Output/

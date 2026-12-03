@@ -1,91 +1,109 @@
 # CryoFile
 
-A lightweight, native Windows desktop utility built with C# and WPF (.NET 10 LTS) to monitor virtual memory pressure, inspect NVMe/SSD wear and total bytes written, move or resize `pagefile.sys`, and manage Windows memory tweaks without digging through `sysdm.cpl` or `regedit`.
+A lightweight, native Windows desktop utility built with C# and WPF (.NET 10 LTS) to monitor virtual memory pressure, inspect NVMe/SSD wear and total bytes written, move or resize `pagefile.sys`, optimize RAM usage, and self-update securely from GitHub Releases.
 
 ## Why CryoFile
 
-- **Prevent out-of-commit crashes (`0x8007000E`):** Games and D3D12 workloads can crash when total committed memory exceeds `Physical RAM + Page File`. CryoFile monitors RAM and Commit Charge in real time so you can size virtual memory safely.
-- **Reduce primary M.2 SSD wear:** When RAM fills up, Windows pages heavily to `C:\pagefile.sys`. CryoFile lets you monitor each physical disk's remaining health (%) and total data written (GB/TB) and move `pagefile.sys` onto a secondary drive.
+- **Prevent out-of-commit crashes (`0x8007000E`):** Games and D3D12 workloads can crash when total committed memory exceeds `Physical RAM + Page File`. CryoFile monitors RAM, Commit Charge, and Windows Memory Lists (`Modified` / `Standby`) in real time.
+- **Reduce primary M.2 SSD wear:** When RAM fills up, Windows pages heavily to `C:\pagefile.sys`. CryoFile displays each physical disk's remaining health (%) and total data written (GB/TB) so you can move `pagefile.sys` onto a secondary drive.
+- **Low RAM & Zero VRAM Overhead:** Runs WPF in `SoftwareOnly` render mode (avoiding ~25 MB of GPU VRAM surfaces while gaming), uses .NET DATAS GC (`GarbageCollectionAdaptationMode=1`, `RetainVMGarbageCollection=false`), and trims idle working set via `MemoryTrimService`.
 
 ## Features
 
-- **Live Memory & Page File Monitor (2s polling):**
+- **Live Memory & Page File Monitor (2s polling, 10s when minimized):**
   - Displays `RAM Used` and `Commit Charge` with flat semantic usage bars (green, amber >= 80%, red >= 92%).
-  - Shows active session `pagefile.sys` usage, peak MB, and next-boot configured status (`Enabled (Auto)`, `Enabled (Custom)`, or `Disabled`).
+  - Shows active session `pagefile.sys` usage, peak MB, `Modified` / `Standby` RAM (`NtQuerySystemInformation`), CryoFile's own working set with a **Trim RAM** button, and next-boot configured status (`Enabled (Auto)`, `Enabled (Custom)`, or `Disabled`).
 - **Disks Health & Total Written Reader:**
   - Maps physical disks (`MSFT_PhysicalDisk` + volume `IOCTL_STORAGE_GET_DEVICE_NUMBER`) to drive letters (`C:`, `E:`, etc.).
   - Reads NVMe SMART/Health Log (`0x02`) via `IOCTL_STORAGE_QUERY_PROPERTY` for remaining health %, temperature (°C), power-on hours, and **total data written in GB / TB**, with `MSFT_StorageReliabilityCounter` and ATA SMART fallbacks.
 - **Custom Page File Size & Target Drive Picker:**
-  - Choose any eligible fixed NTFS drive (>= 20 GB) and view available free space and disk health directly in the dropdown.
+  - Choose any eligible fixed NTFS drive (>= 20 GB) with free space and disk health shown inline.
   - Interactive GB slider with numbered scale ticks and a clickable **Default** marker aligned beneath the Windows default size.
-  - Quick presets (`8 GB`, `24 GB`, `32 GB`) plus an **Allow growth** toggle to switch between fixed (`Initial == Maximum`) and dynamic range (`Initial` to `Maximum`).
-  - Enforces a 10 GB minimum free-space headroom guard before writing to the Registry.
+  - Quick presets (`8 GB`, `24 GB`, `32 GB`) plus an **Allow growth** toggle for fixed (`Initial == Maximum`) vs. dynamic (`Initial` to `Maximum`) sizing, with a 10 GB minimum free-space headroom guard.
 - **Memory Management Tweaks:**
-  - Toggle `ClearPageFileAtShutdown` (Registry) to avoid full page file wipes on every shutdown.
-  - Toggle `DisablePagingExecutive` (Registry) to keep kernel/drivers in RAM (recommended for 32 GB+ systems).
-  - Live toggle for **Windows Memory Compression** via WMI `Root\Microsoft\Windows\PS_MMAgent:PS_MMAgent`.
-- **One-Click Toggle & Safe Reboot Banner:**
-  - **Disable Page File** and **Reset to Windows Auto** (`?\pagefile.sys`) buttons automatically disable when matching the active configuration.
-  - Conditional **Restart Required to Apply Changes** banner with confirmation-gated **Restart Now** (`shutdown /r /t 0`) and **Restart Later** options.
+  - Toggle `ClearPageFileAtShutdown` and `DisablePagingExecutive` (Registry), plus live **Windows Memory Compression** (`PS_MMAgent`).
+- **Hardened Self-Updater & Rollback (`ZeroNuxi/CryoFile`):**
+  - Supports **Stable** and **Preview** GitHub release channels with ETag caching and rate-limit protection.
+  - Automatically selects Full vs. Lite installers (when installed via Inno Setup), portable archives, or small delta patches (`CryoFile-Patch-*` / `CryoFile-Lite-Patch-*`).
+  - Verifies `.sha256` checksums (`FixedTimeEquals`), Authenticode signatures (`WinVerifyTrust`), manifest paths, and ACL-protected `%ProgramData%\CryoFile` storage before applying updates, with automatic rollback restore on failure.
 - **Flat Light & Dark Themes:**
-  - Instant Light/Dark theme switch in the header, synced with the native Windows DWM title bar.
+  - Instant Light/Dark theme switch persisted in `%APPDATA%\CryoFile\settings.json` and synced with the native Windows DWM title bar.
 
 ## Requirements
 
 - Windows 10 or Windows 11 (x64)
 - Administrator privileges (prompted automatically on launch via `app.manifest`)
-- [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) for framework-dependent builds (not required if published `--self-contained true`)
+- [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) for **Lite** builds (automatically downloaded by `CryoFile-Lite-Setup` if missing; not required for **Full Offline** builds)
 
 ## Project Architecture
 
 ```text
 CryoFile/
-├── CryoFile.csproj
-├── app.manifest                  # requireAdministrator + PerMonitorV2 DPI
-├── App.xaml / App.xaml.cs        # Startup wiring & unhandled exception guard
+├── VERSION                             # Semantic version source of truth (1.2.0)
+├── CryoFile.csproj                     # .NET 10 WPF + DATAS GC + x64 config
+├── app.manifest                        # requireAdministrator + PerMonitorV2 DPI
+├── build-installer.ps1                 # Full & Lite publisher + Inno Setup packager
+├── .github/workflows/release.yml       # CI verification, installers, delta patches & release
+├── Installer/CryoFile.iss              # Inno Setup 6 Full Offline & Lite installer script
+├── Images/CryoFile.ico                 # Multi-size application icon
 ├── Models/
-│   ├── DiskHealthInfo.cs         # Physical disk health, temp, and TBW/GB written
-│   ├── DriveOption.cs            # Eligible NTFS volume options
-│   ├── MemoryTweaksState.cs      # Memory management flag state
-│   └── PageFileStatus.cs         # Page file mode & MemoryTelemetry snapshot
+│   ├── AppSettings.cs                  # Persisted theme, channel, and update check state
+│   ├── DiskHealthInfo.cs               # Physical disk health, temp, and TBW/GB written
+│   ├── DriveOption.cs                  # Eligible NTFS volume options
+│   ├── MemoryTweaksState.cs            # Memory management flag state
+│   └── PageFileStatus.cs               # Page file mode & MemoryTelemetry snapshot
 ├── Services/
-│   ├── DiskHealthService.cs      # NVMe IOCTL SMART + WMI Storage fallback
-│   ├── MemoryTweaksService.cs    # Registry memory flags & PS_MMAgent WMI
-│   ├── PageFileService.cs        # HKLM Registry, GlobalMemoryStatusEx, drive mapping
-│   ├── PowerService.cs           # Confirmed shutdown /r /t 0 invocation
-│   └── ThemeService.cs           # Light/Dark ResourceDictionary & DWM title bar
+│   ├── AuthenticodeVerifier.cs         # WinVerifyTrust signature validation
+│   ├── DiskHealthService.cs            # NVMe IOCTL SMART + WMI Storage fallback
+│   ├── MemoryTrimService.cs            # Coalesced compacting GC + EmptyWorkingSet
+│   ├── MemoryTweaksService.cs          # Registry memory flags & PS_MMAgent WMI
+│   ├── NativeMethods.cs                # System32-hardened Win32 P/Invoke declarations
+│   ├── PageFileService.cs              # HKLM Registry, GlobalMemoryStatusEx, drive mapping
+│   ├── PowerService.cs                 # Confirmed shutdown /r /t 0 invocation
+│   ├── RollbackReadinessService.cs     # Read-only rollback integrity verification
+│   ├── SettingsService.cs              # Atomic %APPDATA%\CryoFile\settings.json storage
+│   ├── ThemeService.cs                 # Light/Dark ResourceDictionary & DWM title bar
+│   ├── UpdateBackupService.cs          # SHA-256 verified rollback snapshots
+│   ├── UpdateCompletionService.cs      # Post-update completion marker tracking
+│   ├── UpdateInstallationService.cs    # Inno Setup vs portable install detection
+│   ├── UpdateService.cs                # GitHub Releases API, downloader & apply-update.ps1
+│   ├── UpdateStatusService.cs          # Persistent check outcome state
+│   └── UpdateStorage.cs                # ACL-hardened %ProgramData%\CryoFile storage
+├── Tests/
+│   ├── VerificationTests.cs            # /test & /test-unit verification suite
+│   └── UpdateVerificationTests.cs      # /test-updates verification suite
 ├── ViewModels/
-│   ├── MainViewModel.cs          # Live monitor timer, slider scale, presets, commands
-│   └── RelayCommand.cs           # ICommand / ICommand<T> implementations
+│   ├── MainViewModel.cs                # Live monitor, slider, presets, tweaks & updates
+│   └── RelayCommand.cs                 # ICommand / ICommand<T> implementations
 ├── Themes/
-│   ├── LightTheme.xaml           # Flat neutral slate light palette
-│   └── DarkTheme.xaml            # Flat neutral charcoal dark palette
+│   ├── LightTheme.xaml                 # Flat neutral slate light palette
+│   └── DarkTheme.xaml                  # Flat neutral charcoal dark palette
 └── Views/
-    ├── MainWindow.xaml           # Two-column flat WPF layout
-    └── MainWindow.xaml.cs        # ScaleCanvas tick rendering & dialogs
+    ├── MainWindow.xaml                 # Two-column flat WPF layout
+    └── MainWindow.xaml.cs              # ScaleCanvas tick rendering, trim hooks & dialogs
 ```
 
-## Build & Publish
+## Build, Test & Package
 
-### Build (Debug / Release)
+### Build & Run Built-In Verification Suites
 ```powershell
-dotnet build -c Release
+dotnet build CryoFile.csproj -c Release
+dotnet bin\Release\net10.0-windows\CryoFile.dll /test
+dotnet bin\Release\net10.0-windows\CryoFile.dll /test-updates
 ```
 
-### Publish Single-File Executable (Framework-Dependent)
-Produces a compact single-file `CryoFile.exe` (requires .NET 10 Desktop Runtime on target PC):
+### Build Full & Lite Installers + Portable Zips
+Requires [Inno Setup 6](https://jrsoftware.org/isdl.php):
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+.\build-installer.ps1 -Variant All
 ```
-Output: `bin\Release\net10.0-windows\win-x64\publish\CryoFile.exe`
-
-### Publish Self-Contained Executable (Zero Runtime Prerequisites)
-```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-```
+Outputs:
+- `Installer\Output\CryoFile-Setup-<version>.exe` (+ `.sha256`) — Full Offline Installer
+- `Installer\Output\CryoFile-Lite-Setup-<version>.exe` (+ `.sha256`) — Lite Web-Runtime Installer
+- `release\CryoFile-<version>-win-x64.zip` & `release\CryoFile-Lite-<version>-win-x64.zip` (+ `.sha256`)
 
 ## Security & Contributing
 
-- See [SECURITY.md](SECURITY.md) for the security model and vulnerability reporting.
+- See [SECURITY.md](SECURITY.md) for the security model, update hardening, and vulnerability reporting.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for build verification and contribution guidelines.
 - Licensed under the [MIT License](LICENSE).

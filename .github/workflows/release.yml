@@ -1,0 +1,452 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        default: stable
+        type: choice
+        options:
+          - stable
+          - preview
+      preview_number:
+        description: Preview number (preview channel only)
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cryofile-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read and validate VERSION
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "VERSION must contain exactly three numeric parts."
+          }
+
+          $channel = "${{ inputs.channel }}"
+          if ([string]::IsNullOrWhiteSpace($channel)) { $channel = "stable" }
+          $channel = $channel.ToLowerInvariant()
+          $prerelease = "false"
+          if ($channel -eq "preview") {
+            $previewNumber = "${{ inputs.preview_number }}"
+            if ($previewNumber -notmatch '^\d+$') {
+              throw "preview_number must be a non-negative integer."
+            }
+            $tag = "v$version-preview.$previewNumber"
+            $prerelease = "true"
+          } elseif ($channel -eq "stable") {
+            $tag = "v$version"
+          } else {
+            throw "Unknown release channel: $channel"
+          }
+
+          git fetch --tags --force
+          $skip = "false"
+          if (@(git tag --list "$tag").Count -gt 0) {
+            $skip = "true"
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "skip=$skip" >> $env:GITHUB_OUTPUT
+          "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+
+          if ($skip -eq "true") {
+            Write-Host "Tag $tag already exists. This run will not publish a release."
+          }
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        shell: pwsh
+        run: dotnet restore CryoFile.csproj
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build CryoFile.csproj -c Release --no-restore
+
+      - name: Run verification tests
+        shell: pwsh
+        run: |
+          dotnet bin\Release\net10.0-windows\CryoFile.dll /test-unit
+          if ($LASTEXITCODE -ne 0) {
+            throw "/test-unit failed with exit code $LASTEXITCODE."
+          }
+          dotnet bin\Release\net10.0-windows\CryoFile.dll /test-updates
+          if ($LASTEXITCODE -ne 0) {
+            throw "/test-updates failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Publish Full Offline and Lite Windows builds
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          dotnet publish CryoFile.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o publish\win-x64
+
+          dotnet publish CryoFile.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained false `
+            -p:PublishSingleFile=false `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o publish\win-x64-lite
+
+      - name: Sign app executable
+        if: steps.version.outputs.skip != 'true' && env.SIGNING_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "CryoFile-signing.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" `
+            -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object {
+              if ($_.FullName -match '\\(\d+\.\d+\.\d+\.\d+)\\') { [version]$Matches[1] } else { [version]'0.0.0.0' }
+            } -Descending |
+            Select-Object -First 1
+
+          if (-not $signtool) { throw "signtool.exe was not found." }
+
+          foreach ($target in @("publish\win-x64\CryoFile.exe", "publish\win-x64-lite\CryoFile.exe")) {
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:SIGNING_PFX_PASSWORD $target
+            $signature = Get-AuthenticodeSignature -LiteralPath $target
+            if ($signature.Status -ne "Valid") {
+              throw "$target signature verification failed: $($signature.Status)."
+            }
+          }
+          Remove-Item -LiteralPath $pfxPath -Force
+
+      - name: Build Inno Setup installer
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) could not be found." }
+
+          & $iscc "/DAppVersion=$version" "/DVariant=Full" Installer\CryoFile.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup (Full) failed with exit code $LASTEXITCODE." }
+
+          & $iscc "/DAppVersion=$version" "/DVariant=Lite" Installer\CryoFile.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup (Lite) failed with exit code $LASTEXITCODE." }
+
+      - name: Sign installer
+        if: steps.version.outputs.skip != 'true' && env.SIGNING_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $pfxPath = Join-Path $env:RUNNER_TEMP "CryoFile-signing.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" `
+            -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object {
+              if ($_.FullName -match '\\(\d+\.\d+\.\d+\.\d+)\\') { [version]$Matches[1] } else { [version]'0.0.0.0' }
+            } -Descending |
+            Select-Object -First 1
+
+          if (-not $signtool) { throw "signtool.exe was not found." }
+
+          foreach ($target in @("Installer\Output\CryoFile-Setup-$version.exe", "Installer\Output\CryoFile-Lite-Setup-$version.exe")) {
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:SIGNING_PFX_PASSWORD $target
+            $signature = Get-AuthenticodeSignature -LiteralPath $target
+            if ($signature.Status -ne "Valid") {
+              throw "$target signature verification failed: $($signature.Status)."
+            }
+          }
+          Remove-Item -LiteralPath $pfxPath -Force
+
+      - name: Warn when signing is not configured
+        if: env.SIGNING_PFX_BASE64 == ''
+        shell: pwsh
+        run: Write-Warning "Signing secrets are not configured. Publishing unsigned assets with SHA-256 verification."
+
+      - name: Build release packages and checksums
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "${{ steps.version.outputs.tag }}"
+          $zipName = "CryoFile-$version-win-x64.zip"
+          $setupName = "CryoFile-Setup-$version.exe"
+          $liteZipName = "CryoFile-Lite-$version-win-x64.zip"
+          $liteSetupName = "CryoFile-Lite-Setup-$version.exe"
+          $updateZipName = "CryoFile-Update-$version-win-x64.zip"
+          $updateStage = "release\update-payload"
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+
+          Compress-Archive -Path "publish\win-x64\*" -DestinationPath "release\$zipName" -Force
+          Compress-Archive -Path "publish\win-x64-lite\*" -DestinationPath "release\$liteZipName" -Force
+          Copy-Item -LiteralPath "Installer\Output\$setupName" -Destination "release\$setupName" -Force
+          Copy-Item -LiteralPath "Installer\Output\$liteSetupName" -Destination "release\$liteSetupName" -Force
+
+          if (Test-Path -LiteralPath $updateStage) { Remove-Item -LiteralPath $updateStage -Recurse -Force }
+          New-Item -ItemType Directory -Path $updateStage -Force | Out-Null
+          Copy-Item -Path "publish\win-x64\*" -Destination $updateStage -Recurse -Force
+          $updateStagePath = (Resolve-Path -LiteralPath $updateStage).Path
+          $updateFiles = @(Get-ChildItem -LiteralPath $updateStagePath -Recurse -File | ForEach-Object {
+            $_.FullName.Substring($updateStagePath.Length + 1).Replace('\', '/')
+          })
+
+          $previousTag = ""
+          try { $previousTag = (git describe --tags --abbrev=0 2>$null).Trim() } catch { }
+          if ($previousTag -eq "v$version") {
+            try { $previousTag = (git describe --tags --abbrev=0 "HEAD^" 2>$null).Trim() } catch { $previousTag = "" }
+          }
+
+          $previousAssets = @()
+          if ($previousTag) {
+            $previousDir = "release\previous-update"
+            $previousPayload = "release\previous-update-payload"
+            New-Item -ItemType Directory -Path $previousDir -Force | Out-Null
+            gh release download $previousTag --pattern "CryoFile-Update-*-win-x64.zip" --dir $previousDir --clobber 2>$null
+            $previousZip = Get-ChildItem -LiteralPath $previousDir -Filter "CryoFile-Update-*.zip" | Select-Object -First 1
+            if (-not $previousZip) {
+              gh release download $previousTag --pattern "CryoFile-*-win-x64.zip" --dir $previousDir --clobber 2>$null
+              $previousZip = Get-ChildItem -LiteralPath $previousDir -Filter "CryoFile-*.zip" |
+                Where-Object { $_.Name -notlike "CryoFile-Update-*" } | Select-Object -First 1
+            }
+            if ($previousZip) {
+              Expand-Archive -LiteralPath $previousZip.FullName -DestinationPath $previousPayload -Force
+              $previousManifestPath = Join-Path $previousPayload "update-manifest.json"
+              if (Test-Path -LiteralPath $previousManifestPath) {
+                $previousManifest = Get-Content -LiteralPath $previousManifestPath -Raw | ConvertFrom-Json
+                $previousAssets = @($previousManifest.files)
+                if ($null -ne $previousManifest.delete) { $previousAssets += @($previousManifest.delete) }
+              } else {
+                $previousPayloadPath = (Resolve-Path -LiteralPath $previousPayload).Path
+                $previousAssets = @(Get-ChildItem -LiteralPath $previousPayloadPath -Recurse -File | ForEach-Object {
+                  $_.FullName.Substring($previousPayloadPath.Length + 1).Replace('\', '/')
+                })
+              }
+            }
+          }
+
+          $currentSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+          foreach ($file in $updateFiles) { [void]$currentSet.Add($file) }
+          $delete = @($previousAssets | ForEach-Object { ([string]$_).Replace('\', '/') } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and -not $currentSet.Contains($_) } | Sort-Object -Unique)
+
+          $hashes = [ordered]@{}
+          foreach ($file in $updateFiles) {
+            $hashes[$file] = (Get-FileHash -LiteralPath (Join-Path $updateStagePath $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          [ordered]@{
+            version = $version
+            files = $updateFiles
+            hashes = $hashes
+            delete = $delete
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$updateStage\update-manifest.json" -Encoding utf8
+          Compress-Archive -Path "$updateStage\*" -DestinationPath "release\$updateZipName" -Force
+
+          $artifactsToHash = [System.Collections.Generic.List[string]]::new()
+          foreach ($artifact in @($zipName, $setupName, $liteZipName, $liteSetupName, $updateZipName)) {
+            $artifactsToHash.Add($artifact)
+          }
+
+          function New-DeltaPatchPackage(
+            [string]$StageSourceDir, [string[]]$AllFiles, [hashtable]$AllHashes, [hashtable]$PrevHashes,
+            [string[]]$DeleteFiles, [string]$BaseVersion, [string]$TargetVersion, [string]$Edition, [string]$OutZipName
+          ) {
+            if ([string]::IsNullOrWhiteSpace($BaseVersion) -or $PrevHashes.Count -eq 0) { return $false }
+            $deltaFiles = [System.Collections.Generic.List[string]]::new()
+            $deltaHashes = [ordered]@{}
+            foreach ($file in $AllFiles) {
+              if (-not $PrevHashes.ContainsKey($file) -or $PrevHashes[$file] -ne $AllHashes[$file]) {
+                $deltaFiles.Add($file)
+                $deltaHashes[$file] = $AllHashes[$file]
+              }
+            }
+            if ($deltaFiles.Count -eq 0 -and $DeleteFiles.Count -eq 0) { return $false }
+            if (-not $deltaFiles.Contains("CryoFile.dll") -and $AllHashes.Contains("CryoFile.dll")) {
+              $deltaFiles.Add("CryoFile.dll")
+              $deltaHashes["CryoFile.dll"] = $AllHashes["CryoFile.dll"]
+            }
+            $patchStage = "release\patch-stage-$Edition"
+            if (Test-Path -LiteralPath $patchStage) { Remove-Item -LiteralPath $patchStage -Recurse -Force }
+            New-Item -ItemType Directory -Path $patchStage -Force | Out-Null
+            foreach ($file in $deltaFiles) {
+              $src = Join-Path $StageSourceDir $file
+              $dst = Join-Path $patchStage $file
+              $dstParent = Split-Path -Parent $dst
+              if (-not (Test-Path -LiteralPath $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
+              Copy-Item -LiteralPath $src -Destination $dst -Force
+            }
+            [ordered]@{
+              kind = "delta"
+              edition = $Edition
+              baseVersion = $BaseVersion
+              version = $TargetVersion
+              files = @($deltaFiles)
+              hashes = $deltaHashes
+              delete = @($DeleteFiles)
+            } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$patchStage\update-manifest.json" -Encoding utf8
+            Compress-Archive -Path "$patchStage\*" -DestinationPath "release\$OutZipName" -Force
+            return $true
+          }
+
+          if ($previousTag -and (Test-Path -LiteralPath "release\previous-update-payload")) {
+            $prevVersion = $previousTag.TrimStart('v')
+            $prevFullHashes = @{}
+            $prevFullManifestPath = "release\previous-update-payload\update-manifest.json"
+            if (Test-Path -LiteralPath $prevFullManifestPath) {
+              $prevManifestObj = Get-Content -LiteralPath $prevFullManifestPath -Raw | ConvertFrom-Json
+              if ($null -ne $prevManifestObj.hashes) {
+                foreach ($prop in @($prevManifestObj.hashes.PSObject.Properties)) {
+                  $prevFullHashes[([string]$prop.Name).Replace('\','/')] = ([string]$prop.Value).ToLowerInvariant()
+                }
+              }
+            }
+            $fullPatchName = "CryoFile-Patch-$version-from-$prevVersion.zip"
+            if (New-DeltaPatchPackage -StageSourceDir $updateStagePath -AllFiles $updateFiles -AllHashes $hashes -PrevHashes $prevFullHashes -DeleteFiles $delete -BaseVersion $prevVersion -TargetVersion $version -Edition "full" -OutZipName $fullPatchName) {
+              $artifactsToHash.Add($fullPatchName)
+            }
+
+            $prevLiteDir = "release\previous-lite"
+            $prevLitePayload = "release\previous-lite-payload"
+            New-Item -ItemType Directory -Path $prevLiteDir -Force | Out-Null
+            gh release download $previousTag --pattern "CryoFile-Lite-*-win-x64.zip" --dir $prevLiteDir --clobber 2>$null
+            $prevLiteZip = Get-ChildItem -LiteralPath $prevLiteDir -Filter "CryoFile-Lite-*.zip" | Select-Object -First 1
+            if ($prevLiteZip) {
+              Expand-Archive -LiteralPath $prevLiteZip.FullName -DestinationPath $prevLitePayload -Force
+              $prevLiteRoot = (Resolve-Path -LiteralPath $prevLitePayload).Path
+              $prevLiteHashes = @{}
+              $prevLiteAssets = @()
+              foreach ($f in (Get-ChildItem -LiteralPath $prevLiteRoot -Recurse -File)) {
+                $rel = $f.FullName.Substring($prevLiteRoot.Length + 1).Replace('\', '/')
+                $prevLiteAssets += $rel
+                $prevLiteHashes[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              }
+              $liteStagePath = (Resolve-Path -LiteralPath "publish\win-x64-lite").Path
+              $liteFiles = @(Get-ChildItem -LiteralPath $liteStagePath -Recurse -File | ForEach-Object {
+                $_.FullName.Substring($liteStagePath.Length + 1).Replace('\', '/')
+              })
+              $liteSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+              foreach ($f in $liteFiles) { [void]$liteSet.Add($f) }
+              $liteDelete = @($prevLiteAssets | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and -not $liteSet.Contains($_) } | Sort-Object -Unique)
+              $liteHashes = [ordered]@{}
+              foreach ($f in $liteFiles) {
+                $liteHashes[$f] = (Get-FileHash -LiteralPath (Join-Path $liteStagePath $f) -Algorithm SHA256).Hash.ToLowerInvariant()
+              }
+              $litePatchName = "CryoFile-Lite-Patch-$version-from-$prevVersion.zip"
+              if (New-DeltaPatchPackage -StageSourceDir $liteStagePath -AllFiles $liteFiles -AllHashes $liteHashes -PrevHashes $prevLiteHashes -DeleteFiles $liteDelete -BaseVersion $prevVersion -TargetVersion $version -Edition "lite" -OutZipName $litePatchName) {
+                $artifactsToHash.Add($litePatchName)
+              }
+            }
+          }
+
+          foreach ($artifact in $artifactsToHash) {
+            $hash = (Get-FileHash -LiteralPath "release\$artifact" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $artifact" | Set-Content -LiteralPath "release\$artifact.sha256" -Encoding ascii
+          }
+
+          $range = if ($previousTag) { "$previousTag..HEAD" } else { "HEAD" }
+          $commits = @(git log $range --no-merges --pretty=format:"- %s")
+          $commits = $commits | ForEach-Object { $_ -replace "—", "-" }
+          if ($commits.Count -eq 0) { $commits = @("- No code changes recorded.") }
+
+          $notes = @"
+          # CryoFile $tag
+
+          ## Changes
+
+          $($commits -join "`n")
+
+          ## Download
+
+          - **Full Offline Installer (Recommended):** ``$setupName`` (includes .NET 10 runtime) — verify with ``$setupName.sha256``.
+          - **Lite Installer:** ``$liteSetupName`` (auto-downloads .NET 10 Desktop Runtime if missing) — verify with ``$liteSetupName.sha256``.
+          - **Portable Zips:** ``$zipName`` (Full) and ``$liteZipName`` (Lite).
+          "@
+          Set-Content -LiteralPath "release\notes.md" -Value $notes -Encoding utf8
+
+      - name: Publish GitHub release
+        if: steps.version.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "${{ steps.version.outputs.tag }}"
+          $zipName = "CryoFile-$version-win-x64.zip"
+          $setupName = "CryoFile-Setup-$version.exe"
+          $liteZipName = "CryoFile-Lite-$version-win-x64.zip"
+          $liteSetupName = "CryoFile-Lite-Setup-$version.exe"
+          $updateZipName = "CryoFile-Update-$version-win-x64.zip"
+
+          $arguments = @(
+            "release", "create", $tag,
+            "release\$liteSetupName",
+            "release\$liteSetupName.sha256",
+            "release\$setupName",
+            "release\$setupName.sha256",
+            "release\$zipName",
+            "release\$zipName.sha256",
+            "release\$liteZipName",
+            "release\$liteZipName.sha256",
+            "release\$updateZipName",
+            "release\$updateZipName.sha256"
+          )
+
+          foreach ($patchArtifact in (Get-ChildItem -Path "release" -Filter "CryoFile*Patch-$version-from-*.zip*" | Sort-Object Name)) {
+            $arguments += $patchArtifact.FullName
+          }
+
+          $arguments += @("--title", "CryoFile $tag", "--notes-file", "release\notes.md")
+          if ("${{ steps.version.outputs.prerelease }}" -eq "true") { $arguments += "--prerelease" }
+          gh @arguments
