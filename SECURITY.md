@@ -12,7 +12,7 @@
 CryoFile is a native Windows desktop utility written in C# and WPF (.NET 10).
 
 - **Elevation:** Requires Administrator privileges (`requireAdministrator` in `app.manifest`) to read physical disk SMART/NVMe health via `DeviceIoControl` and write virtual memory settings under `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management` and `PS_MMAgent`.
-- **Network use:** Only contacts `api.github.com` and `github.com` (`ZeroNuxi/CryoFile`) for release update checks and package downloads. Zero telemetry or tracking is collected.
+- **Network use:** Only contacts `api.github.com` and `github.com` (`ZerroDevs/CryoFile`) for release update checks and package downloads. Zero telemetry or tracking is collected.
 - **Hardened Self-Updater:**
   - Enforces HTTPS release/asset URLs and validates `.sha256` digests with `CryptographicOperations.FixedTimeEquals`.
   - Verifies digital signatures via `WinVerifyTrust` (`AuthenticodeVerifier`, rejecting tampered signatures).
@@ -27,5 +27,5 @@ CryoFile is a native Windows desktop utility written in C# and WPF (.NET 10).
 If you discover a security issue (such as unsafe Registry/path handling, update verification bypass, ACL weakness, or IOCTL buffer handling bugs):
 
 1. **Do not** open a public issue with exploit details.
-2. Report privately via GitHub Security Advisories on the `ZeroNuxi/CryoFile` repository.
+2. Report privately via GitHub Security Advisories on the `ZerroDevs/CryoFile` repository.
 3. Include affected version, reproduction steps, and expected vs. actual behavior.

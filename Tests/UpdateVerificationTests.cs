@@ -81,14 +81,14 @@ public static class UpdateVerificationTests
         const string json = """
         {
           "assets": [
-            { "name": "CryoFile-Uninstaller-1.2.1.exe", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Uninstaller-1.2.1.exe" },
-            { "name": "CryoFile-Setup-1.2.1.exe", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Setup-1.2.1.exe" },
-            { "name": "CryoFile-Lite-Setup-1.2.1.exe", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Lite-Setup-1.2.1.exe" },
-            { "name": "CryoFile-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-1.2.1-win-x64.zip" },
-            { "name": "CryoFile-Lite-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Lite-1.2.1-win-x64.zip" },
-            { "name": "CryoFile-Update-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Update-1.2.1-win-x64.zip" },
-            { "name": "CryoFile-Patch-1.2.1-from-1.2.0.zip", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Patch-1.2.1-from-1.2.0.zip" },
-            { "name": "CryoFile-Lite-Patch-1.2.1-from-1.2.0.zip", "browser_download_url": "https://github.com/ZeroNuxi/CryoFile/releases/download/v1.2.1/CryoFile-Lite-Patch-1.2.1-from-1.2.0.zip" }
+            { "name": "CryoFile-Uninstaller-1.2.1.exe", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Uninstaller-1.2.1.exe" },
+            { "name": "CryoFile-Setup-1.2.1.exe", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Setup-1.2.1.exe" },
+            { "name": "CryoFile-Lite-Setup-1.2.1.exe", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Lite-Setup-1.2.1.exe" },
+            { "name": "CryoFile-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-1.2.1-win-x64.zip" },
+            { "name": "CryoFile-Lite-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Lite-1.2.1-win-x64.zip" },
+            { "name": "CryoFile-Update-1.2.1-win-x64.zip", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Update-1.2.1-win-x64.zip" },
+            { "name": "CryoFile-Patch-1.2.1-from-1.2.0.zip", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Patch-1.2.1-from-1.2.0.zip" },
+            { "name": "CryoFile-Lite-Patch-1.2.1-from-1.2.0.zip", "browser_download_url": "https://github.com/ZerroDevs/CryoFile/releases/download/v1.2.1/CryoFile-Lite-Patch-1.2.1-from-1.2.0.zip" }
           ]
         }
         """;

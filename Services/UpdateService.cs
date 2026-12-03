@@ -143,8 +143,8 @@ public sealed record UpdateDownloadProgress(
 /// </summary>
 public sealed class UpdateService
 {
-    private const string LatestReleaseApi = "https://api.github.com/repos/ZeroNuxi/CryoFile/releases/latest";
-    private const string ReleasesApi = "https://api.github.com/repos/ZeroNuxi/CryoFile/releases?per_page=20";
+    private const string LatestReleaseApi = "https://api.github.com/repos/ZerroDevs/CryoFile/releases/latest";
+    private const string ReleasesApi = "https://api.github.com/repos/ZerroDevs/CryoFile/releases?per_page=20";
     private const string UpdateChannelPreview = "Preview";
     private const int MaxDownloadAttempts = 3;
     private const long MaxDownloadBytes = 512L * 1024 * 1024;

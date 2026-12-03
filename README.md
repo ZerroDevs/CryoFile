@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>A native Windows virtual memory, page file sizing, and SSD wear utility by ZeroNuxi.</strong>
+  <strong>A native Windows virtual memory, page file sizing, and SSD wear utility by ZeroNuxi under ZerroDevs.</strong>
 </p>
 
 CryoFile keeps Windows Page File sizing, Commit Charge pressure, physical disk wear, and memory management flags in one compact, elevated WPF utility. Move `pagefile.sys` off a wearing primary NVMe M.2 drive onto a secondary NTFS volume, set a fixed or dynamic page file size using a numbered slider with a clickable Windows Default marker, inspect each physical disk's remaining health and host gigabytes written, and prevent D3D12 out-of-commit crashes (`0x8007000E`) without editing the Registry by hand. Everything runs locally with zero accounts, zero kernel drivers, and zero telemetry.
@@ -91,7 +91,7 @@ The right column lets you size and relocate `pagefile.sys` safely:
 
 ### Recommended: Inno Setup Installer
 
-Download from [GitHub Releases](https://github.com/ZeroNuxi/CryoFile/releases):
+Download from [GitHub Releases](https://github.com/ZerroDevs/CryoFile/releases):
 
 - **CryoFile-Setup-\<version\>.exe (Full Offline):** Self-contained win-x64 installer with .NET 10 included; requires no runtime prerequisites.
 - **CryoFile-Lite-Setup-\<version\>.exe (Lite):** Compact framework-dependent installer (~2 MB) that detects `.NET 10 Desktop Runtime (x64)` and downloads it automatically if missing.
@@ -171,7 +171,7 @@ Local files:
 Update checks contact the GitHub Releases API:
 
 ```text
-https://api.github.com/repos/ZeroNuxi/CryoFile/releases/latest
+https://api.github.com/repos/ZerroDevs/CryoFile/releases/latest
 ```
 
 Only standard HTTPS requests with ETag caching and rate-limit respect are sent. Downloaded packages are verified against the release `.sha256` asset (`CryptographicOperations.FixedTimeEquals`), checked with `WinVerifyTrust`, validated against `update-manifest.json` (with reparse-point and user-writable-directory rejection), and backed up before `apply-update.ps1` replaces files. If any write fails, `apply-update.ps1` automatically restores the verified rollback copy before relaunching CryoFile.
@@ -272,4 +272,4 @@ Bug reports, hardware SMART compatibility findings, and focused pull requests ar
 
 CryoFile is licensed under the [MIT License](LICENSE).
 
-Copyright (c) 2026 ZeroNuxi.
+Copyright (c) 2026 ZeroNuxi - ZerroDevs.

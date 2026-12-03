@@ -26,10 +26,10 @@ AppId={{9C4E8A21-6F3B-4A19-8D42-2E7A1B5C9014}
 AppName={#SetupAppName}
 AppVersion={#AppVersion}
 AppVerName={#SetupAppName} {#AppVersion}
-AppPublisher=ZeroNuxi
-AppPublisherURL=https://github.com/ZeroNuxi/CryoFile
-AppSupportURL=https://github.com/ZeroNuxi/CryoFile/issues
-AppUpdatesURL=https://github.com/ZeroNuxi/CryoFile/releases
+AppPublisher=ZeroNuxi - ZerroDevs
+AppPublisherURL=https://github.com/ZerroDevs/CryoFile
+AppSupportURL=https://github.com/ZerroDevs/CryoFile/issues
+AppUpdatesURL=https://github.com/ZerroDevs/CryoFile/releases
 DefaultDirName={autopf}\CryoFile
 DefaultGroupName=CryoFile
 ; Installed copies must be elevated from a location standard users cannot modify.
